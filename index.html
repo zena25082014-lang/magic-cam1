@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>MAGIC CAM</title>
+<style>
+:root{--v:#a855f7;--b:#4f6bff;--c:#22d3ee;--t:#f4f4ff;--m:#a7a7c4}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;background:#000;color:var(--t);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;touch-action:manipulation;overscroll-behavior:none}
+#stage{position:fixed;inset:0}
+video,canvas{position:absolute;inset:0;width:100%;height:100%}
+video{object-fit:cover;background:#000}
+video.mirror{transform:scaleX(-1)}
+.glass{background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 45%,rgba(120,100,255,.1));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.06),0 8px 32px rgba(0,0,0,.45)}
+button{font:inherit;color:var(--t);border:0;background:none;cursor:pointer;transition:transform .2s cubic-bezier(.3,1.6,.5,1),opacity .3s,box-shadow .3s}
+button:active{transform:scale(.93)}
+.hidden{display:none!important}
+
+#start{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:env(safe-area-inset-top) 24px env(safe-area-inset-bottom);text-align:center;background:radial-gradient(circle at 25% 20%,rgba(168,85,247,.28),transparent 45%),radial-gradient(circle at 80% 75%,rgba(34,211,238,.2),transparent 45%),#000}
+.orb{width:128px;height:128px;border-radius:50%;background:conic-gradient(var(--v),var(--b),var(--c),var(--v));animation:spin 6s linear infinite;box-shadow:0 0 60px rgba(120,90,255,.7);-webkit-mask:radial-gradient(circle,transparent 42%,#000 44%);mask:radial-gradient(circle,transparent 42%,#000 44%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{font-size:40px;letter-spacing:.08em;font-weight:800;background:linear-gradient(90deg,#d8b4fe,#93a5ff,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+#start p{color:var(--m);line-height:1.5;max-width:320px}
+#go{width:min(100%,320px);height:66px;border-radius:33px;font-size:19px;font-weight:800;letter-spacing:.1em;background:linear-gradient(100deg,var(--v),var(--b),var(--c));box-shadow:0 0 34px rgba(110,90,255,.75),inset 0 1px 0 rgba(255,255,255,.5);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 58px rgba(60,190,255,.85),inset 0 1px 0 rgba(255,255,255,.5)}}
+#err{color:#fda4af;font-size:14px;line-height:1.45;max-width:340px}
+
+#ui{transition:opacity .35s}
+body.clean #ui{opacity:0;pointer-events:none;visibility:hidden}
+#top{position:fixed;z-index:10;top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#status{display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:30px;font-size:14px}
+#dot{width:10px;height:10px;border-radius:50%;background:#64647a;transition:.3s}
+#dot.on{background:var(--c);box-shadow:0 0 12px var(--c)}
+#gesture{padding:10px 22px;border-radius:30px;font-weight:700;font-size:17px;opacity:0;transform:translateY(-8px) scale(.9);transition:.3s cubic-bezier(.3,1.5,.5,1)}
+#gesture.show{opacity:1;transform:none}
+#load{padding:12px 16px;border-radius:18px;font-size:13px;width:min(100%,330px);text-align:center;line-height:1.4}
+#bar{height:4px;margin-top:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--v),var(--c));transition:width .2s}
+#retry{margin-top:8px;padding:8px 18px;border-radius:20px;background:var(--b)}
+#dock{position:fixed;z-index:10;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:grid;grid-template-columns:repeat(5,1fr);padding:8px;border-radius:32px}
+#dock button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0;border-radius:22px;font-size:10px;color:var(--m)}
+#dock button b{font-size:22px;font-weight:400;line-height:26px}
+#dock button.active{color:#fff;background:rgba(120,100,255,.3);box-shadow:0 0 18px rgba(120,100,255,.6)}
+.sheet{position:fixed;z-index:20;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-height:72%;overflow-y:auto;border-radius:30px;padding:18px;background-color:rgba(10,8,24,.72);transform:translateY(130%);visibility:hidden;transition:transform .4s cubic-bezier(.2,.9,.2,1),visibility .4s}
+.sheet.open{transform:none;visibility:visible}
+.sheet h2{font-size:18px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.close{font-size:15px;color:var(--c);padding:6px}
+.fx{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:18px;background:rgba(255,255,255,.06)}
+.fx small{display:block;color:var(--m);font-size:12px;margin-top:2px}
+.fx em{font-style:normal;width:12px;height:12px;border-radius:50%;background:#44445a;flex:none;margin-left:10px}
+.fx[aria-pressed=true]{background:rgba(110,90,255,.22)}
+.fx[aria-pressed=true] em{background:var(--c);box-shadow:0 0 12px var(--c)}
+label{display:flex;justify-content:space-between;margin:14px 0 6px;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--v);height:32px}
+.sheet p,.sheet li{font-size:14px;line-height:1.5;color:#d4d4ea}
+.sheet ol{padding-left:20px;margin-bottom:12px}
+#hint{position:fixed;z-index:12;left:50%;top:45%;transform:translate(-50%,-50%);padding:14px 20px;border-radius:20px;font-size:14px;text-align:center;width:260px;opacity:0;pointer-events:none;transition:opacity .4s}
+#hint.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="stage"><video id="video" playsinline webkit-playsinline muted autoplay></video><canvas id="fx"></canvas></div>
+
+<div id="start">
+  <div class="orb"></div>
+  <h1>MAGIC CAM</h1>
+  <p>Управляйте магией руками. Видео обрабатывается только на вашем iPhone и никуда не отправляется.</p>
+  <button id="go">START MAGIC</button>
+  <div id="err" role="alert"></div>
+</div>
+
+<div id="ui" class="hidden">
+  <div id="top">
+    <div id="status" class="glass"><span id="dot"></span><span id="hands">Загрузка…</span></div>
+    <div id="gesture" class="glass"></div>
+    <div id="load" class="glass"><span id="loadText">Загружаю распознавание рук…</span><div id="bar"><i></i></div><button id="retry" class="hidden">Повторить</button></div>
+  </div>
+  <nav id="dock" class="glass">
+    <button id="flip"><b>🔄</b>Камера</button>
+    <button id="power" class="active"><b>✨</b>Эффекты</button>
+    <button id="openSet"><b>🎛️</b>Настройки</button>
+    <button id="hide"><b>👁️</b>Скрыть</button>
+    <button id="openHelp"><b>❔</b>Помощь</button>
+  </nav>
+
+  <section id="set" class="sheet glass">
+    <h2>Магия <button class="close">Готово</button></h2>
+    <div id="list"></div>
+    <label for="sens">Чувствительность <span id="sensVal">6</span></label>
+    <input id="sens" type="range" min="1" max="10" value="6">
+    <p>Выше — жесты срабатывают легче, но чаще бывают случайные.</p>
+    <label for="skel">Показывать точки рук <input id="skel" type="checkbox"></label>
+  </section>
+
+  <section id="help" class="sheet glass">
+    <h2>Как пользоваться <button class="close">Готово</button></h2>
+    <p><b>Жесты</b> (рука целиком в кадре, 40–80 см от камеры):</p>
+    <ol>
+      <li>⚡ Сведите большой и средний пальцы, подержите миг и щёлкните: средний падает к ладони.</li>
+      <li>🌀 Покажите две открытые ладони рядом на уровне груди и разведите их.</li>
+      <li>🔥 Сожмите кулак.</li>
+      <li>💖 Сердце двумя руками (указательные вместе сверху, большие снизу) или «корейское сердечко» одной рукой.</li>
+      <li>🔮 Поднимите обе открытые ладони в верхнюю половину экрана.</li>
+    </ol>
+    <p><b>Демонстрация экрана в MAX</b></p>
+    <ol>
+      <li>Включите в iPhone «Не беспокоить», чтобы уведомления не попали в эфир.</li>
+      <li>Начните звонок в MAX и выключите в нём свою камеру.</li>
+      <li>Нажмите «⋯» → «Показать экран» (или «Демонстрация экрана»), выберите MAX и «Начать трансляцию». Если такого пункта нет, обновите MAX или попробуйте групповой звонок. Нужно приложение MAX: в веб-версии на iPhone показ экрана может не работать.</li>
+      <li>Перейдите в Safari, откройте MAGIC CAM и нажмите START MAGIC.</li>
+      <li>Нажмите «Скрыть». Вернуть кнопки: двойное касание экрана.</li>
+      <li>Чтобы закончить, вернитесь в MAX или нажмите красный индикатор вверху экрана.</li>
+    </ol>
+    <p>Сайт не передаёт видео в MAX. Собеседники видят только экран вашего iPhone, который транслирует сам MAX. Проверьте связку заранее тестовым звонком.</p>
+  </section>
+</div>
+<div id="hint" class="glass">Интерфейс скрыт.<br>Двойное касание, чтобы вернуть.</div>
+
+<script type="module">
+const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $=id=>document.getElementById(id);
+const video=$('video'),canvas=$('fx'),ctx=canvas.getContext('2d');
+const TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(b-a),lerp=(a,b,t)=>a+(b-a)*t;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+
+const FX={snap:['⚡ Молния','Щелчок пальцами'],portal:['🌀 Портал','Разведите две ладони'],fire:['🔥 Огненный взрыв','Сжатый кулак'],heart:['💖 Сердечки','Сердце пальцами'],aura:['🔮 Магическая аура','Обе руки вверх']};
+const enabled={snap:true,portal:true,fire:true,heart:true,aura:true};
+let sens=6,effectsOn=true,showSkel=false;
+try{const s=JSON.parse(localStorage.getItem('magiccam')||'{}');Object.assign(enabled,s.enabled);sens=s.sens||6}catch{}
+const save=()=>{try{localStorage.setItem('magiccam',JSON.stringify({enabled,sens}))}catch{}};
+
+/* ---------- canvas ---------- */
+let W=0,H=0,DPR=1,quality=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+
+/* ---------- sprites (pre-rendered, much faster than shadowBlur) ---------- */
+function sprite(size,draw){const c=document.createElement('canvas');c.width=c.height=size;draw(c.getContext('2d'),size);return c}
+const glow=rgb=>sprite(64,(g,s)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,`rgba(${rgb},.95)`);r.addColorStop(.5,`rgba(${rgb},.28)`);r.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=r;g.fillRect(0,0,s,s)});
+const G={violet:glow('168,85,247'),blue:glow('79,107,255'),cyan:glow('34,211,238'),orange:glow('255,140,30'),red:glow('255,50,20'),yellow:glow('255,210,80'),pink:glow('255,70,170')};
+const SMOKE=sprite(128,(g,s)=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(70,60,80,.55)');r.addColorStop(1,'rgba(40,35,55,0)');g.fillStyle=r;g.fillRect(0,0,s,s)});
+const heartSprite=color=>sprite(96,g=>{g.translate(48,48);g.shadowColor=color;g.shadowBlur=16;g.fillStyle=color;g.beginPath();g.moveTo(0,28);g.bezierCurveTo(-48,-4,-24,-40,0,-15);g.bezierCurveTo(24,-40,48,-4,0,28);g.fill();g.shadowBlur=0;g.fillStyle='rgba(255,255,255,.55)';g.beginPath();g.ellipse(-13,-13,7,4,-.7,0,TAU);g.fill()});
+const HEARTS=['#ff3d8f','#ff6ec7','#c65cff','#ff4d6d'].map(heartSprite);
+
+/* ---------- particles ---------- */
+const parts=[];
+function emit(p){if(parts.length>700*quality)return;parts.push(Object.assign({x:0,y:0,vx:0,vy:0,g:0,drag:.98,life:1,size:20,grow:0,img:G.violet,add:true,rot:0,spin:0,age:0},p))}
+function burst(at,n,imgs,speed,o={}){for(let i=0;i<n*quality;i++){const a=rnd(0,TAU),v=rnd(.2,1)*speed;emit({x:at.x,y:at.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,img:imgs[i%imgs.length],size:rnd(8,28),life:rnd(.4,1.1),drag:.93,...o})}}
+function drawParticles(dt){
+  const k=dt*60;
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.age+=dt;
+    if(p.age>=p.life){parts[i]=parts[parts.length-1];parts.pop();continue}
+    const d=Math.pow(p.drag,k);p.vx*=d;p.vy=p.vy*d+p.g*k;p.x+=p.vx*k;p.y+=p.vy*k;p.rot+=p.spin*k;p.size+=p.grow*k;
+    const t=p.age/p.life;ctx.globalAlpha=Math.min(1,(1-t)*1.6);ctx.globalCompositeOperation=p.add?'lighter':'source-over';
+    if(p.rot){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(Math.sin(p.rot)*.4);ctx.drawImage(p.img,-p.size/2,-p.size/2,p.size,p.size);ctx.restore()}
+    else ctx.drawImage(p.img,p.x-p.size/2,p.y-p.size/2,p.size,p.size);
+  }
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+}
+function glowAt(img,x,y,s,a=1){ctx.globalAlpha=a;ctx.drawImage(img,x-s/2,y-s/2,s,s);ctx.globalAlpha=1}
+
+/* ---------- lightning ---------- */
+function jag(a,b,off){let pts=[a,b];for(let l=0;l<6;l++){const n=[pts[0]];for(let i=1;i<pts.length;i++){const p=pts[i-1],q=pts[i],len=dist(p,q)||1,d=rnd(-off,off);n.push({x:(p.x+q.x)/2-(q.y-p.y)/len*d,y:(p.y+q.y)/2+(q.x-p.x)/len*d},q)}pts=n;off*=.55}return pts}
+function stroke(pts,w,color){ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke()}
+function bolt(a,b,power){
+  const pts=jag(a,b,dist(a,b)*.18);ctx.lineCap=ctx.lineJoin='round';
+  stroke(pts,16*power,'rgba(110,80,255,.18)');stroke(pts,7*power,'rgba(80,160,255,.55)');stroke(pts,2.2*power,'#eaffff');
+  for(let i=8;i<pts.length-8;i+=14){const p=pts[i],br=jag(p,{x:p.x+rnd(-90,90),y:p.y+rnd(-60,90)},22);stroke(br,4*power,'rgba(120,120,255,.35)');stroke(br,1.2*power,'#cfe9ff')}
+}
+
+/* ---------- effects ---------- */
+let strikes=[],rings=[],flash=null,auraOn=0,auraLevel=0,portal={on:false,level:0,x:0,y:0,r:0,tr:0,tx:0,ty:0};
+let hands=[];
+const findHand=id=>hands.find(h=>h.id===id);
+
+function triggerSnap(h){strikes.push({id:h.id,at:{...h.p[12]},t:0,size:h.size});flash={c:'150,180,255',a:.35};burst(h.p[12],50,[G.cyan,G.blue,G.violet],11);navigator.vibrate?.(30)}
+function triggerFire(h){const c=h.palm;flash={c:'255,120,30',a:.45};rings.push({x:c.x,y:c.y,r:20,a:1,c:'255,150,50'});
+  burst(c,120,[G.orange,G.yellow,G.red],15,{g:-.12});
+  for(let i=0;i<18*quality;i++)emit({x:c.x+rnd(-30,30),y:c.y+rnd(-30,30),vx:rnd(-2,2),vy:rnd(-3,-.5),img:SMOKE,add:false,size:rnd(50,100),grow:1.6,life:rnd(1,1.9)})}
+function triggerHeart(c){rings.push({x:c.x,y:c.y,r:10,a:.9,c:'255,90,180'});for(let i=0;i<22*quality;i++)heartAt(c,rnd(2,7));burst(c,40,[G.pink,G.violet],8)}
+function heartAt(c,v){const a=rnd(-Math.PI,0);emit({x:c.x,y:c.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,g:-.03,drag:.96,img:HEARTS[Math.random()*4|0],add:false,size:rnd(22,58),life:rnd(1.2,2.4),rot:rnd(.1,6),spin:rnd(.03,.09)})}
+
+function drawStrikes(dt){
+  ctx.globalCompositeOperation='lighter';
+  strikes=strikes.filter(s=>{s.t+=dt;const h=findHand(s.id);if(h)s.at={...h.p[12]};const power=Math.max(0,1-s.t/1.1);
+    if(Math.random()<.85){bolt({x:s.at.x+rnd(-W*.3,W*.3),y:-20},s.at,power);if(h){bolt(s.at,h.p[8],power*.5);bolt(h.p[4],h.p[20],power*.45)}
+      if(s.t<.5)bolt(s.at,{x:rnd(0,W),y:rnd(s.at.y,H)},power*.7)}
+    glowAt(G.blue,s.at.x,s.at.y,s.size*3.5,power);if(Math.random()<.6)burst(s.at,3,[G.cyan],7);return s.t<1.1});
+  rings=rings.filter(r=>{r.r+=dt*650;r.a-=dt*1.8;if(r.a<=0)return false;ctx.strokeStyle=`rgba(${r.c},${r.a*.35})`;ctx.lineWidth=22;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,TAU);ctx.stroke();ctx.strokeStyle=`rgba(${r.c},${r.a})`;ctx.lineWidth=4;ctx.stroke();return true});
+  ctx.globalCompositeOperation='source-over';
+}
+
+function drawPortal(now,dt){
+  const P=portal;P.level=Math.max(0,Math.min(1,P.level+(P.on?dt*1.8:-dt*2.5)));
+  if(!P.level)return;
+  const k=1-Math.pow(.001,dt);P.x=lerp(P.x,P.tx,k);P.y=lerp(P.y,P.ty,k);P.r=lerp(P.r,P.tr,k);
+  const r=P.r*(1-Math.pow(1-P.level,3)),t=now/1000;
+  ctx.save();ctx.translate(P.x,P.y);ctx.scale(1,1.12);
+  const g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(2,0,20,.96)');g.addColorStop(.55,'rgba(35,10,100,.88)');g.addColorStop(.85,'rgba(60,90,255,.55)');g.addColorStop(1,'rgba(34,211,238,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<50*quality;i++){const d=((i*.618+t*.22)%1),a=i*2.4+t*(1.5-d);glowAt(i%3?G.cyan:G.violet,Math.cos(a)*r*(1-d),Math.sin(a)*r*(1-d),3+10*(1-d),P.level*(1-d*.5))}
+  ctx.lineCap='round';
+  for(let i=0;i<9;i++){const rr=r*(.55+i*.058),a=t*(i%2?-1:1)*(1+i*.22)+i*1.7;
+    ctx.strokeStyle=['rgba(168,85,247,.85)','rgba(79,107,255,.85)','rgba(34,211,238,.85)'][i%3];ctx.lineWidth=2+(i%3)*1.5;ctx.beginPath();ctx.arc(0,0,rr,a,a+1.3+Math.sin(t+i));ctx.stroke()}
+  for(let i=0;i<20;i++){const a=i/20*TAU+t*.8;glowAt(G.violet,Math.cos(a)*r,Math.sin(a)*r,r*.34,.55*P.level)}
+  ctx.restore();
+  for(let i=0;i<4*quality;i++){const a=rnd(0,TAU);emit({x:P.x+Math.cos(a)*r,y:P.y+Math.sin(a)*r*1.12,vx:-Math.sin(a)*rnd(3,8),vy:Math.cos(a)*rnd(3,8),img:Math.random()<.5?G.cyan:G.yellow,size:rnd(5,13),life:rnd(.3,.8)})}
+}
+
+function drawAura(now,dt){
+  auraLevel=Math.max(0,Math.min(1,auraLevel+(now<auraOn?dt*2:-dt*1.5)));
+  if(!auraLevel||hands.length<1)return;
+  const t=now/1000,cx=hands.reduce((s,h)=>s+h.palm.x,0)/hands.length,cy=Math.min(H*.62,hands.reduce((s,h)=>s+h.palm.y,0)/hands.length+H*.16);
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  glowAt(G.violet,cx,cy,W*1.5,.35*auraLevel);
+  for(let i=0;i<3;i++){ctx.strokeStyle=`rgba(${['168,85,247','79,107,255','34,211,238'][i]},${.6*auraLevel})`;ctx.lineWidth=3;ctx.beginPath();
+    const R=W*(.34+i*.09);for(let a=0;a<=TAU+.01;a+=TAU/72){const r=R+Math.sin(a*7+t*(3+i))*9;const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*1.25;a?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke()}
+  for(const h of hands){glowAt(G.cyan,h.palm.x,h.palm.y,h.size*3.6,.7*auraLevel);
+    for(const i of [4,8,12,16,20])emit({x:h.p[i].x,y:h.p[i].y,vx:rnd(-1,1),vy:rnd(-4,-1),img:[G.violet,G.blue,G.cyan][i%3],size:rnd(10,24),life:rnd(.4,.9)})}
+  if(hands.length>1){bolt(hands[0].palm,hands[1].palm,.45*auraLevel)}
+  for(let i=0;i<5*quality;i++)emit({x:cx+rnd(-W*.45,W*.45),y:cy+rnd(0,H*.3),vy:rnd(-7,-3),drag:1,img:Math.random()<.5?G.violet:G.cyan,size:rnd(6,18),life:rnd(.6,1.3)});
+  ctx.restore();
+}
+
+function followHands(now){
+  for(const h of hands){
+    if(h.fist&&enabled.fire){ctx.globalCompositeOperation='lighter';glowAt(G.orange,h.palm.x,h.palm.y,h.size*3.2,.65);ctx.globalCompositeOperation='source-over';
+      for(let i=0;i<4*quality;i++)emit({x:h.palm.x+rnd(-.6,.6)*h.size,y:h.palm.y+rnd(-.3,.5)*h.size,vx:rnd(-1,1),vy:rnd(-6,-2),img:[G.orange,G.red,G.yellow][i%3],size:rnd(18,44),grow:-.5,life:rnd(.3,.7)});
+      if(Math.random()<.12)emit({x:h.palm.x,y:h.palm.y-h.size,vy:-2,img:SMOKE,add:false,size:50,grow:1.2,life:1.4})}
+    if(h.love&&enabled.heart&&Math.random()<.18)heartAt(mid(h.p[4],h.p[8]),rnd(1,3));
+    if(Math.random()<.35)emit({x:h.p[8].x,y:h.p[8].y,vx:rnd(-.6,.6),vy:rnd(-.6,.6),img:G.cyan,size:rnd(6,14),life:.5});
+    if(showSkel){ctx.fillStyle='#22d3ee';for(const p of h.p){ctx.beginPath();ctx.arc(p.x,p.y,3,0,TAU);ctx.fill()}}
+  }
+}
+
+/* ---------- gestures ---------- */
+let label='',labelUntil=0,nextId=1;
+const last={},two={history:[],heartSince:0,auraSince:0,heart:false};
+function say(key,now,ms=1300){label=FX[key][0];labelUntil=now+ms}
+const cool=(key,now,ms)=>{if(now-(last[key]||0)<ms)return false;last[key]=now;return true};
+
+function toScreen(lm){
+  const vw=video.videoWidth,vh=video.videoHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
+  return lm.map(p=>{const x=p.x*vw*s+ox;return{x:facing==='user'?W-x:x,y:p.y*vh*s+oy}});
+}
+function updateHands(list,now){
+  const pool=[...hands];
+  const fresh=list.map(lm=>{const p=toScreen(lm);
+    let best=-1,bd=Math.max(W,H)*.3;pool.forEach((o,i)=>{const d=dist(o.p[0],p[0]);if(d<bd){bd=d;best=i}});
+    const h=best>=0?pool.splice(best,1)[0]:{id:nextId++,p,born:now,fistSince:0,loveSince:0,pinchSince:0,armed:0,seen:now};
+    h.p=p.map((q,i)=>{const o=h.p[i],a=Math.min(1,.45+dist(o,q)/60);return{x:lerp(o.x,q.x,a),y:lerp(o.y,q.y,a)}});
+    h.raw=p;h.seen=now;return h});
+  /* keep a hand for a moment if tracking drops: a snap is fast and blurry */
+  hands=fresh.concat(pool.filter(o=>now-o.seen<180)).slice(0,2);
+  for(const h of fresh)analyze(h,now);
+  analyzePair(now);
+}
+function analyze(h,now){
+  const p=h.raw,size=Math.max(30,dist(p[0],p[9]),dist(p[5],p[17])*1.25);
+  h.size=size;h.palm=mid(p[0],p[9]);
+  const k=(sens-1)/9; /* 0..1 */
+  const ext=[[8,6],[12,10],[16,14],[20,18]].map(([t,j])=>dist(p[0],p[t])>dist(p[0],p[j])*1.12);
+  h.open=ext.filter(Boolean).length>=3;
+  const curled=[[8,6],[12,10],[16,14],[20,18]].every(([t,j])=>dist(p[0],p[t])<dist(p[0],p[j])*lerp(1,1.18,k));
+  /* snap: thumb+middle touch, then they split and middle drops to the palm */
+  const pinch=dist(p[4],p[12])/size;
+  if(pinch<lerp(.28,.5,k)&&dist(p[0],p[12])>size*.9){h.pinchSince||=now;if(now-h.pinchSince>40)h.armed=now}
+  else{h.pinchSince=0;
+    if(h.armed&&now-h.armed<lerp(300,550,k)&&pinch>lerp(.75,.52,k)&&!ext[1]){h.armed=0;if(enabled.snap&&cool('snap',now,900)){triggerSnap(h);say('snap',now)}}}
+  /* one-hand finger heart */
+  const love=dist(p[4],p[8])<size*lerp(.22,.4,k)&&!ext[1]&&!ext[2]&&!ext[3]&&dist(p[0],p[8])>size*1.25;
+  if(love){h.loveSince||=now}else h.loveSince=0;
+  const wasLove=h.love;h.love=love&&now-h.loveSince>lerp(500,200,k);
+  if(h.love&&!wasLove&&enabled.heart&&cool('heart',now,1500)){triggerHeart(mid(p[4],p[8]));say('heart',now)}
+  /* fist */
+  const fist=curled&&!love&&dist(p[4],p[9])<size*1.15&&pinch<1.2&&now-h.armed>500;
+  if(fist){h.fistSince||=now}else h.fistSince=0;
+  const was=h.fist;h.fist=fist&&now-h.fistSince>lerp(420,130,k);
+  if(h.fist&&!was&&enabled.fire&&cool('fire'+h.id,now,1100)){triggerFire(h);say('fire',now)}
+  if(h.fist&&enabled.fire)say('fire',now,300);
+}
+function analyzePair(now){
+  const k=(sens-1)/9,vis=hands.filter(h=>h.seen===now&&h.size);
+  if(vis.length<2){two.heartSince=two.auraSince=0;two.heart=false;
+    if(!hands[1]){two.history=[];portal.on=false}return}
+  const [a,b]=vis,size=(a.size+b.size)/2,A=a.raw,B=b.raw,gap=dist(a.palm,b.palm)/size;
+  const heart=dist(A[8],B[8])<size*lerp(.35,.8,k)&&dist(A[4],B[4])<size*lerp(.4,.9,k)&&(A[4].y+B[4].y)>(A[8].y+B[8].y)+size*.5;
+  if(heart){two.heartSince||=now;portal.on=false;two.history=[];
+    if(now-two.heartSince>lerp(400,150,k)&&enabled.heart){const c=mid(mid(A[8],B[8]),mid(A[4],B[4]));
+      if(cool('heart',now,1400))triggerHeart(c);if(Math.random()<.35)heartAt(c,rnd(2,5));say('heart',now,400)}
+    return}
+  two.heartSince=0;
+  const up=h=>h.open&&h.palm.y<H*lerp(.42,.55,k)&&h.raw[12].y<h.raw[0].y-h.size*.6;
+  if(up(a)&&up(b)&&enabled.aura&&!portal.on){two.auraSince||=now;
+    if(now-two.auraSince>lerp(600,250,k)){auraOn=now+350;say('aura',now,400)}
+    two.history=[];return}
+  two.auraSince=0;
+  two.history.push({t:now,gap,open:a.open&&b.open});two.history=two.history.filter(e=>now-e.t<1400);
+  if(!portal.on&&enabled.portal&&a.open&&b.open){
+    const min=Math.min(...two.history.filter(e=>e.open).map(e=>e.gap));
+    if(gap-min>lerp(2.2,.9,k)&&min<lerp(3,4.5,k)){portal.on=true;const c=mid(a.palm,b.palm);Object.assign(portal,{x:c.x,y:c.y,r:20});flash={c:'120,90,255',a:.3}}
+  }
+  if(portal.on){const c=mid(a.palm,b.palm),d=dist(a.palm,b.palm);portal.tx=c.x;portal.ty=c.y;portal.tr=Math.min(W*.6,Math.max(50,d*.46));
+    if(gap<1.6||!enabled.portal)portal.on=false;else say('portal',now,300)}
+}
+
+/* ---------- camera ---------- */
+let stream=null,facing='user',busy=false;
+async function openCamera(mode){
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw{name:'Insecure'};
+  stream?.getTracks().forEach(t=>t.stop());stream=null;
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:mode},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+  video.srcObject=stream;await video.play();
+  facing=stream.getVideoTracks()[0].getSettings().facingMode||mode;
+  video.classList.toggle('mirror',facing==='user');hands=[];portal.on=false;two.history=[];
+}
+const camError=e=>({
+  Insecure:'Камера работает только по адресу https://. Откройте сайт в Safari по такой ссылке, а не как файл и не во встроенном браузере мессенджера.',
+  NotAllowedError:'Нет доступа к камере. Нажмите значок слева в адресной строке Safari → «Настройки веб-сайта» → «Камера» → «Разрешить», затем обновите страницу.',
+  NotFoundError:'Камера не найдена.',
+  NotReadableError:'Камера занята другим приложением. Выключите камеру в звонке, закройте другие приложения с камерой и попробуйте снова.'
+}[e.name]||`Не удалось включить камеру (${e.name||e.message}). Попробуйте ещё раз.`);
+
+/* ---------- model ---------- */
+let landmarker=null,loading=false,delegate='GPU',vision,buffer,HandLandmarker;
+const timeout=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('таймаут')),ms))]);
+async function download(){
+  const res=await fetch(MODEL);if(!res.ok)throw new Error('модель: HTTP '+res.status);
+  const total=+res.headers.get('content-length')||7.8e6,reader=res.body.getReader(),chunks=[];let n=0;
+  for(;;){const{done,value}=await reader.read();if(done)break;chunks.push(value);n+=value.length;$('bar').firstChild.style.width=Math.min(95,n/total*95)+'%'}
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+const create=d=>HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetBuffer:buffer.slice(),delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.4});
+async function loadModel(){
+  if(landmarker||loading)return;loading=true;
+  $('load').classList.remove('hidden');$('retry').classList.add('hidden');$('loadText').textContent='Загружаю распознавание рук (около 15 МБ в первый раз)…';
+  try{
+    const mp=await timeout(import(CDN+'/vision_bundle.mjs'),30000);HandLandmarker=mp.HandLandmarker;
+    vision=await timeout(mp.FilesetResolver.forVisionTasks(CDN+'/wasm'),30000);
+    buffer=await timeout(download(),90000);
+    try{delegate='GPU';landmarker=await timeout(create('GPU'),30000)}
+    catch(e){console.warn(e);delegate='CPU';landmarker=await timeout(create('CPU'),30000)}
+    $('load').classList.add('hidden');
+  }catch(e){console.error(e);
+    $('loadText').textContent=`Не удалось загрузить распознавание (${e.message}). Проверьте интернет или VPN и повторите.`;
+    $('hands').textContent='Распознавание недоступно';$('retry').classList.remove('hidden');
+    /* a failed import() is cached by the browser, so reload is the reliable retry */
+    $('retry').onclick=()=>location.reload();
+  }
+  loading=false;
+}
+let lastVideoTime=-1,lastDetect=0,errors=0,switching=false;
+async function detect(now){
+  if(!landmarker||switching||video.readyState<2||!video.videoWidth||video.currentTime===lastVideoTime||now-lastDetect<30)return;
+  lastVideoTime=video.currentTime;lastDetect=now;
+  try{updateHands(landmarker.detectForVideo(video,now).landmarks,now);errors=0}
+  catch(e){console.warn(e);
+    if(++errors>5&&delegate==='GPU'){switching=true;delegate='CPU';try{landmarker.close()}catch{}try{landmarker=await create('CPU')}catch{landmarker=null;loadModel()}errors=0;switching=false}}
+}
+
+/* ---------- loop ---------- */
+let prev=performance.now(),slow=16,running=false,uiText='';
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-prev)/1000);slow=lerp(slow,now-prev,.05);prev=now;
+  quality=slow>26?Math.max(.4,quality-.01):Math.min(1,quality+.003);
+  ctx.clearRect(0,0,W,H);
+  if(!effectsOn){hands=[];portal.on=false;portal.level=auraLevel=0;setStatus(now);return}
+  detect(now);
+  drawPortal(now,dt);drawAura(now,dt);followHands(now);drawParticles(dt);drawStrikes(dt);
+  if(flash){ctx.fillStyle=`rgba(${flash.c},${flash.a})`;ctx.fillRect(0,0,W,H);flash.a-=dt*1.6;if(flash.a<=0)flash=null}
+  setStatus(now);
+}
+function setStatus(now){
+  const n=hands.length,g=effectsOn&&now<labelUntil?label:'';
+  const s=!effectsOn?'Эффекты выключены':!landmarker?(loading?'Загрузка…':'Распознавание недоступно'):n?`Рук в кадре: ${n}`:'Покажите руки';
+  if(s+g===uiText)return;uiText=s+g;
+  $('hands').textContent=s;$('dot').classList.toggle('on',effectsOn&&n>0);
+  if(g)$('gesture').textContent=g;$('gesture').classList.toggle('show',!!g);
+}
+
+/* ---------- UI ---------- */
+let wake=null;
+const keepAwake=async()=>{try{wake=await navigator.wakeLock?.request('screen')}catch{}};
+$('go').onclick=async()=>{
+  if(busy)return;busy=true;$('err').textContent='';$('go').textContent='ВКЛЮЧАЮ…';
+  try{await openCamera('user');$('start').classList.add('hidden');$('ui').classList.remove('hidden');keepAwake();loadModel();
+    if(!running){running=true;prev=performance.now();requestAnimationFrame(frame)}}
+  catch(e){$('err').textContent=camError(e);$('go').textContent='START MAGIC'}
+  busy=false;
+};
+function fail(e){stream?.getTracks().forEach(t=>t.stop());stream=null;$('start').classList.remove('hidden');$('ui').classList.add('hidden');$('err').textContent=camError(e);$('go').textContent='START MAGIC'}
+$('flip').onclick=async()=>{
+  if(busy)return;busy=true;const old=facing;
+  try{await openCamera(old==='user'?'environment':'user')}
+  catch(e){try{await openCamera(old)}catch{fail(e)}}
+  busy=false;
+};
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||$('ui').classList.contains('hidden')||busy)return;
+  keepAwake();const t=stream?.getVideoTracks()[0];
+  if(!t||t.readyState==='ended'||t.muted){busy=true;try{await openCamera(facing)}catch(e){fail(e)}busy=false}
+  else video.play().catch(()=>{});
+});
+$('stage').addEventListener('click',()=>{if(video.srcObject&&video.paused)video.play().catch(()=>{})});
+$('power').onclick=()=>{effectsOn=!effectsOn;$('power').classList.toggle('active',effectsOn);if(!effectsOn){parts.length=0;strikes=[];rings=[];flash=null;auraOn=0}};
+const closeSheets=()=>document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('open'));
+const openSheet=id=>{const s=$(id),was=s.classList.contains('open');closeSheets();s.classList.toggle('open',!was)};
+$('openSet').onclick=()=>openSheet('set');$('openHelp').onclick=()=>openSheet('help');
+document.querySelectorAll('.close').forEach(b=>b.onclick=closeSheets);
+let lastTap=0,hintTimer;
+$('hide').onclick=()=>{closeSheets();lastTap=0;document.body.classList.add('clean');$('hint').classList.add('show');clearTimeout(hintTimer);hintTimer=setTimeout(()=>$('hint').classList.remove('show'),1800)};
+$('stage').addEventListener('pointerup',()=>{
+  if(!document.body.classList.contains('clean')){closeSheets();return}
+  const now=Date.now();if(now-lastTap<400){document.body.classList.remove('clean');$('hint').classList.remove('show')}lastTap=now;
+});
+for(const [key,[name,how]] of Object.entries(FX)){
+  const b=document.createElement('button');b.className='fx';b.setAttribute('aria-pressed',enabled[key]);
+  b.innerHTML=`<span>${name}<small>${how}</small></span><em></em>`;
+  b.onclick=()=>{enabled[key]=!enabled[key];b.setAttribute('aria-pressed',enabled[key]);if(key==='portal'&&!enabled[key])portal.on=false;if(key==='aura'&&!enabled[key])auraOn=0;save()};
+  $('list').append(b);
+}
+$('sens').value=sens;$('sensVal').textContent=sens;
+$('sens').oninput=e=>{sens=+e.target.value;$('sensVal').textContent=sens;save()};
+$('skel').onchange=e=>showSkel=e.target.checked;
+</script>
+</body>
+</html>
